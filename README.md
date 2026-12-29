@@ -56,6 +56,10 @@ No
 
 Yes! In the zip bundle you'll find a AutoHotkey script that hides windows when you press Ctrl+J. Feel free to customize.
 
+#### What happens when I close the window?
+
+Closing the window hides it to the system tray instead of exiting, so hidden windows stay hidden. Click the tray icon (or choose _Open Invisiwind_ from its menu) to bring the window back. Choose _Quit_ from the tray menu to exit Invisiwind completely.
+
 ## Contributing
 
 Feel free to open an issue/PR if you find a bug or would like to contribute!

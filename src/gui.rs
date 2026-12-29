@@ -1,4 +1,5 @@
 use crate::native::{self, WindowInfo};
+use crate::tray;
 use eframe::{
     Renderer,
     egui::{
@@ -10,7 +11,10 @@ use image::{GenericImageView, ImageFormat, ImageReader};
 use std::thread;
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use std::{io::Cursor, mem};
 use tracing::{debug, error, info};
@@ -86,10 +90,12 @@ struct Gui {
     show_desktop_preview: bool,
     active_monitor: usize,
     icon_cache: HashMap<(u32, u32), Option<egui::TextureHandle>>,
+    quit_requested: Arc<AtomicBool>,
+    _tray: Option<tray::Tray>,
 }
 
 impl Gui {
-    fn new() -> Gui {
+    fn new(ctx: &egui::Context) -> Gui {
         let windows = Arc::new(Mutex::new(Vec::new()));
         let windows_copy = windows.clone();
 
@@ -158,6 +164,9 @@ impl Gui {
             let _ = capture_event_send.send(CaptureWorkerEvent::Capture(monitors[0]));
         }
 
+        let quit_requested = Arc::new(AtomicBool::new(false));
+        let tray = tray::setup(ctx, quit_requested.clone());
+
         Gui {
             show_desktop_preview: monitors.len() > 0,
             monitors,
@@ -169,6 +178,8 @@ impl Gui {
             hide_from_taskbar: false,
             active_monitor: 0,
             icon_cache: HashMap::new(),
+            quit_requested,
+            _tray: tray,
         }
     }
 
@@ -233,12 +244,25 @@ impl Gui {
 }
 
 impl eframe::App for Gui {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        // graceful close
-        if ui.input(|i| i.viewport().close_requested()) {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Runs while the window is hidden as well, so a close request can be
+        // turned into "hide to tray" even when we are not currently drawing.
+        if ctx.input(|i| i.viewport().close_requested()) {
             let _ = self
                 .capture_event_send
                 .send(CaptureWorkerEvent::StopCapture);
+
+            if !self.quit_requested.load(Ordering::SeqCst) {
+                // Closing the window hides it; use Quit in the tray menu to exit.
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            }
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // graceful close (or hide to tray); handled in `logic` above
+        if ui.input(|i| i.viewport().close_requested()) {
             return;
         }
 
@@ -493,7 +517,7 @@ pub fn start() {
                 style.text_styles = text_styles;
             });
 
-            Ok(Box::new(Gui::new()))
+            Ok(Box::new(Gui::new(&cc.egui_ctx)))
         }),
     )
     .expect("Failed to create window");
