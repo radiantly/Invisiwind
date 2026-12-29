@@ -25,6 +25,7 @@ windows = { version = "0.62.2", features = [
 windows-capture = { version = "2.0.0" }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tray-icon = { version = "0.29.0", default-features = false }
 
 [build-dependencies]
 winresource = "0.1.31"
